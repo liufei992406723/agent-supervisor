@@ -1,0 +1,3 @@
+- insert:
+    - id: agent-supervisor-native-bridge
+      name: dsh-agent-supervisor-native-bridge

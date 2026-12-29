@@ -1,0 +1,5 @@
+{
+  "dsh-example": {"type":"acp","command":["dsh","--profile","acp"]},
+  "codex-example": {"type":"acp","command":["codex-acp"]},
+  "custom-example": {"type":"command","command":["python","C:/path/to/your_agent_bridge.py"]}
+}

@@ -1,0 +1,22 @@
+{
+  "id": "example",
+  "name": "最小示例工作流",
+  "version": "1.1",
+  "documents": [
+    "WORKFLOW.md"
+  ],
+  "stages": [
+    {
+      "id": "work",
+      "description": "完成任务并提供结果位置"
+    },
+    {
+      "id": "review",
+      "description": "检查结果并提供实际证据"
+    }
+  ],
+  "interface_version": 1,
+  "dashboard": {
+    "kind": "none"
+  }
+}

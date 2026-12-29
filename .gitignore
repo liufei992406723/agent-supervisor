@@ -1,0 +1,16 @@
+__pycache__/
+*.pyc
+.state/
+*.sqlite3
+*.sqlite3-*
+agents.json
+.env
+
+.codex_tmp/
+test-state-*/
+config-backups/
+*.log
+*.sqlite3-journal
+
+# Portable non-runtime test fixture; all personal state databases remain ignored.
+!/tests/fixtures/project_metadata.sqlite3

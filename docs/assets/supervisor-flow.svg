@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="1070" viewBox="0 0 1440 1070" role="img" aria-labelledby="title desc">
+<title id="title">AS 监督器 · 工作模式</title><desc id="desc">用户明确启动，原主控选择并绑定执行会话；进程登记和观察，不判断业务。原主控读取回执并决定继续、等待、卡住或完成。</desc>
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#526a85"/></marker><marker id="mutedArrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#a66a1d"/></marker></defs>
+<style>text{font-family:"Microsoft YaHei","PingFang SC","Noto Sans CJK SC",Arial,sans-serif} .edge{fill:none;stroke:#526a85;stroke-width:2.7;stroke-linejoin:round;stroke-linecap:round;marker-end:url(#arrow)} .return{fill:none;stroke:#a66a1d;stroke-width:2.5;stroke-dasharray:7 6;stroke-linejoin:round;stroke-linecap:round;marker-end:url(#mutedArrow)}</style>
+<rect x="0" y="0" width="1440" height="1070" rx="18" fill="#f7f9fc"/>
+<text x="48" y="52" fill="#172a42" font-size="34" font-weight="700" text-anchor="start">AS 监督器 · 工作模式</text>
+<text x="48" y="83" fill="#50657c" font-size="19" font-weight="400" text-anchor="start">一个持久监督进程 + 原主控 AI + Worker + 可替换工作流</text>
+<path d="M48 101H1392" stroke="#dbe3ed" stroke-width="1.5"/>
+<rect x="925" y="38" width="16" height="16" rx="4" fill="#eaf2ff" stroke="#2463ba" stroke-width="2"/>
+<text x="948" y="51" fill="#17478c" font-size="16" font-weight="600" text-anchor="start">进程</text>
+<rect x="1048" y="38" width="16" height="16" rx="4" fill="#f1ebff" stroke="#7853bf" stroke-width="2"/>
+<text x="1071" y="51" fill="#50348a" font-size="16" font-weight="600" text-anchor="start">主控 AI</text>
+<rect x="1180" y="38" width="16" height="16" rx="4" fill="#e8f7ef" stroke="#26805a" stroke-width="2"/>
+<text x="1203" y="51" fill="#165c3e" font-size="16" font-weight="600" text-anchor="start">Worker</text>
+<rect x="1303" y="38" width="16" height="16" rx="4" fill="#fff4e0" stroke="#ae6c10" stroke-width="2"/>
+<text x="1326" y="51" fill="#8a500c" font-size="16" font-weight="600" text-anchor="start">人 / 等待</text>
+<rect x="58" y="126" width="358" height="104" rx="14" fill="#fff4e0" stroke="#ae6c10" stroke-width="2"/>
+<rect x="59" y="140" width="6" height="76" rx="3" fill="#ae6c10"/>
+<text x="77" y="157" fill="#8a500c" font-size="23" font-weight="700" text-anchor="start">用户明确启动</text>
+<text x="77" y="184" fill="#21374f" font-size="19" font-weight="400" text-anchor="start">提供任务目标、工程及授权</text>
+<text x="77" y="209" fill="#21374f" font-size="19" font-weight="400" text-anchor="start">普通查询不登记任务</text>
+<rect x="515" y="126" width="395" height="104" rx="14" fill="#f1ebff" stroke="#7853bf" stroke-width="2"/>
+<rect x="516" y="140" width="6" height="76" rx="3" fill="#7853bf"/>
+<text x="534" y="157" fill="#50348a" font-size="23" font-weight="700" text-anchor="start">原主控 AI</text>
+<text x="534" y="184" fill="#21374f" font-size="19" font-weight="400" text-anchor="start">选择工作流、绑定原主控与 Worker</text>
+<text x="534" y="209" fill="#21374f" font-size="19" font-weight="400" text-anchor="start">提交任务目标与约束</text>
+<rect x="1011" y="126" width="371" height="104" rx="14" fill="#eaf2ff" stroke="#2463ba" stroke-width="2"/>
+<rect x="1012" y="140" width="6" height="76" rx="3" fill="#2463ba"/>
+<text x="1030" y="157" fill="#17478c" font-size="23" font-weight="700" text-anchor="start">监督进程</text>
+<text x="1030" y="184" fill="#21374f" font-size="19" font-weight="400" text-anchor="start">保存任务与工作流快照</text>
+<text x="1030" y="209" fill="#21374f" font-size="19" font-weight="400" text-anchor="start">发起经核验的执行会话</text>
+<polyline points="416,178 515,178" class="edge"/>
+<polyline points="910,178 1011,178" class="edge"/>
+<polyline points="1197,230 1197,257 720,257 720,278" class="edge"/>
+<rect x="507" y="278" width="426" height="95" rx="14" fill="#eaf2ff" stroke="#2463ba" stroke-width="2"/>
+<rect x="508" y="292" width="6" height="67" rx="3" fill="#2463ba"/>
+<text x="526" y="309" fill="#17478c" font-size="23" font-weight="700" text-anchor="start">定时观察两个会话</text>
+<text x="526" y="336" fill="#21374f" font-size="19" font-weight="400" text-anchor="start">记录主控、Worker 的真实运行状态</text>
+<polyline points="720,373 720,394" class="edge"/>
+<polygon points="720,394 886,451 720,508 554,451" fill="#f3f6fa" stroke="#8394a8" stroke-width="2"/>
+<text x="720" y="458.0" fill="#374c63" font-size="20" font-weight="700" text-anchor="middle">会话仍在执行？</text>
+<rect x="62" y="405" width="345" height="95" rx="14" fill="#eaf2ff" stroke="#2463ba" stroke-width="2"/>
+<rect x="63" y="419" width="6" height="67" rx="3" fill="#2463ba"/>
+<text x="81" y="436" fill="#17478c" font-size="23" font-weight="700" text-anchor="start">是：持续观察</text>
+<text x="81" y="463" fill="#21374f" font-size="19" font-weight="400" text-anchor="start">不重复唤起，不重复派发</text>
+<polyline points="554,451 407,451" class="edge"/>
+<polyline points="235,405 235,325 507,325" class="edge"/>
+<text x="364" y="315" fill="#40566f" font-size="17" font-weight="600" text-anchor="middle">下一次检查</text>
+<polyline points="720,508 720,551" class="edge"/>
+<text x="843" y="535" fill="#40566f" font-size="17" font-weight="600" text-anchor="middle">均空闲 / 需判断</text>
+<rect x="507" y="551" width="426" height="112" rx="14" fill="#f1ebff" stroke="#7853bf" stroke-width="2"/>
+<rect x="508" y="565" width="6" height="84" rx="3" fill="#7853bf"/>
+<text x="526" y="582" fill="#50348a" font-size="23" font-weight="700" text-anchor="start">唤起原主控作决策</text>
+<text x="526" y="609" fill="#21374f" font-size="19" font-weight="400" text-anchor="start">读取工作流规则、任务回执与证据</text>
+<text x="526" y="634" fill="#21374f" font-size="19" font-weight="400" text-anchor="start">依据实际情况生成下一步</text>
+<polyline points="590,663 590,700 244,700 244,731" class="edge"/>
+<text x="342" y="690" fill="#40566f" font-size="17" font-weight="600" text-anchor="middle">继续</text>
+<polyline points="720,663 720,731" class="edge"/>
+<text x="816" y="690" fill="#40566f" font-size="17" font-weight="600" text-anchor="middle">等待 / 卡住</text>
+<polyline points="850,663 850,700 1196,700 1196,731" class="edge"/>
+<text x="1103" y="690" fill="#40566f" font-size="17" font-weight="600" text-anchor="middle">完成</text>
+<rect x="58" y="731" width="372" height="136" rx="14" fill="#e8f7ef" stroke="#26805a" stroke-width="2"/>
+<rect x="59" y="745" width="6" height="108" rx="3" fill="#26805a"/>
+<text x="77" y="762" fill="#165c3e" font-size="23" font-weight="700" text-anchor="start">进程派发给 Worker</text>
+<text x="77" y="789" fill="#21374f" font-size="19" font-weight="400" text-anchor="start">执行原主控指令及项目 Skill</text>
+<text x="77" y="814" fill="#21374f" font-size="19" font-weight="400" text-anchor="start">返回真实结果、证据或阻碍</text>
+<text x="77" y="839" fill="#21374f" font-size="19" font-weight="400" text-anchor="start">回执交回同一主控</text>
+<rect x="534" y="731" width="372" height="136" rx="14" fill="#fff4e0" stroke="#ae6c10" stroke-width="2"/>
+<rect x="535" y="745" width="6" height="108" rx="3" fill="#ae6c10"/>
+<text x="553" y="762" fill="#8a500c" font-size="23" font-weight="700" text-anchor="start">等待条件或人工处理</text>
+<text x="553" y="789" fill="#21374f" font-size="19" font-weight="400" text-anchor="start">主控记录原因、处理人与下一步</text>
+<text x="553" y="814" fill="#21374f" font-size="19" font-weight="400" text-anchor="start">可设置一次性计划核查</text>
+<text x="553" y="839" fill="#21374f" font-size="19" font-weight="400" text-anchor="start">有新事实再恢复判断</text>
+<rect x="1010" y="731" width="372" height="136" rx="14" fill="#e8f7f5" stroke="#25837b" stroke-width="2"/>
+<rect x="1011" y="745" width="6" height="108" rx="3" fill="#25837b"/>
+<text x="1029" y="762" fill="#19645e" font-size="23" font-weight="700" text-anchor="start">确认任务完成</text>
+<text x="1029" y="789" fill="#21374f" font-size="19" font-weight="400" text-anchor="start">主控核对所有阶段及最终证据</text>
+<text x="1029" y="814" fill="#21374f" font-size="19" font-weight="400" text-anchor="start">进程验证并记录终态</text>
+<text x="1029" y="839" fill="#21374f" font-size="19" font-weight="400" text-anchor="start">停止该任务的后续派发</text>
+<polyline points="58,802 27,802 27,350 507,350" class="edge"/>
+<text x="185" y="340" fill="#40566f" font-size="17" font-weight="600" text-anchor="middle">执行回执</text>
+<polyline points="720,867 720,913 1405,913 1405,350 933,350" class="return"/>
+<text x="1124" y="902" fill="#8a500c" font-size="17" font-weight="600" text-anchor="middle">计划到时 / 用户补充 / 条件变化</text>
+<rect x="48" y="982" width="1344" height="65" rx="10" fill="#ffffff" stroke="#dbe3ed"/>
+<text x="65" y="1008" fill="#465d76" font-size="17" font-weight="500" text-anchor="start">进程 = 观察、唤起、记录、调度；主控 = 判断任务并决定下一步；Worker = 实际执行。</text>
+<text x="65" y="1033" fill="#465d76" font-size="17" font-weight="500" text-anchor="start">状态不明或接管不确定时，核实原会话；不能擅自重复派发，也不能把回合结束当成任务完成。</text>
+</svg>

@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="1340" viewBox="0 0 1440 1340" role="img" aria-labelledby="title desc">
+<title id="title">可替换工作流示例 · 功能开发</title><desc id="desc">与具体工程无关的功能开发流程，逐项开发验收、依赖协调、Review、复盘、独立 Bug 管理。</desc>
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#526a85"/></marker><marker id="mutedArrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#a66a1d"/></marker></defs>
+<style>text{font-family:"Microsoft YaHei","PingFang SC","Noto Sans CJK SC",Arial,sans-serif} .edge{fill:none;stroke:#526a85;stroke-width:2.7;stroke-linejoin:round;stroke-linecap:round;marker-end:url(#arrow)} .return{fill:none;stroke:#a66a1d;stroke-width:2.5;stroke-dasharray:7 6;stroke-linejoin:round;stroke-linecap:round;marker-end:url(#mutedArrow)}</style>
+<rect x="0" y="0" width="1440" height="1340" rx="18" fill="#f7f9fc"/>
+<text x="48" y="52" fill="#172a42" font-size="34" font-weight="700" text-anchor="start">可替换工作流示例 · 功能开发</text>
+<text x="48" y="83" fill="#50657c" font-size="19" font-weight="400" text-anchor="start">业务步骤和验收标准由工作流定义，AS 仅提供监督与续做能力</text>
+<path d="M48 101H1392" stroke="#dbe3ed" stroke-width="1.5"/>
+<rect x="477" y="123" width="486" height="100" rx="14" fill="#f1ebff" stroke="#7853bf" stroke-width="2"/>
+<rect x="478" y="137" width="6" height="72" rx="3" fill="#7853bf"/>
+<text x="496" y="154" fill="#50348a" font-size="23" font-weight="700" text-anchor="start">1  审案与需求澄清</text>
+<text x="496" y="181" fill="#21374f" font-size="19" font-weight="400" text-anchor="start">读取需求、交互及项目规则</text>
+<text x="496" y="206" fill="#21374f" font-size="19" font-weight="400" text-anchor="start">确认边界、依赖与验收标准</text>
+<polyline points="720,223 720,251" class="edge"/>
+<rect x="477" y="251" width="486" height="100" rx="14" fill="#f1ebff" stroke="#7853bf" stroke-width="2"/>
+<rect x="478" y="265" width="6" height="72" rx="3" fill="#7853bf"/>
+<text x="496" y="282" fill="#50348a" font-size="23" font-weight="700" text-anchor="start">2  任务拆分与预计用时</text>
+<text x="496" y="309" fill="#21374f" font-size="19" font-weight="400" text-anchor="start">使用功能开发任务拆分 Skill</text>
+<text x="496" y="334" fill="#21374f" font-size="19" font-weight="400" text-anchor="start">逐项列开发、验收动作与前置条件</text>
+<polyline points="720,351 720,379" class="edge"/>
+<rect x="477" y="379" width="486" height="100" rx="14" fill="#e8f7ef" stroke="#26805a" stroke-width="2"/>
+<rect x="478" y="393" width="6" height="72" rx="3" fill="#26805a"/>
+<text x="496" y="410" fill="#165c3e" font-size="23" font-weight="700" text-anchor="start">3  逐条开发</text>
+<text x="496" y="437" fill="#21374f" font-size="19" font-weight="400" text-anchor="start">使用功能实现 Skill 与项目工具</text>
+<text x="496" y="462" fill="#21374f" font-size="19" font-weight="400" text-anchor="start">执行可做项，记录真实证据与进度</text>
+<polyline points="720,479 720,507" class="edge"/>
+<rect x="477" y="507" width="486" height="100" rx="14" fill="#e8f7ef" stroke="#26805a" stroke-width="2"/>
+<rect x="478" y="521" width="6" height="72" rx="3" fill="#26805a"/>
+<text x="496" y="538" fill="#165c3e" font-size="23" font-weight="700" text-anchor="start">4  逐条验收</text>
+<text x="496" y="565" fill="#21374f" font-size="19" font-weight="400" text-anchor="start">使用验收 Skill，按需代码/运行验证</text>
+<text x="496" y="590" fill="#21374f" font-size="19" font-weight="400" text-anchor="start">每项实际结果、证据及未通过原因</text>
+<polyline points="720,607 720,634" class="edge"/>
+<polygon points="720,634 909,686 720,738 531,686" fill="#f3f6fa" stroke="#8394a8" stroke-width="2"/>
+<text x="720" y="693.0" fill="#374c63" font-size="20" font-weight="700" text-anchor="middle">所有必要验收通过？</text>
+<polyline points="720,738 720,774" class="edge"/>
+<text x="772" y="763" fill="#40566f" font-size="17" font-weight="600" text-anchor="middle">通过</text>
+<rect x="477" y="774" width="486" height="100" rx="14" fill="#f1ebff" stroke="#7853bf" stroke-width="2"/>
+<rect x="478" y="788" width="6" height="72" rx="3" fill="#7853bf"/>
+<text x="496" y="805" fill="#50348a" font-size="23" font-weight="700" text-anchor="start">5  最终整体 Review</text>
+<text x="496" y="832" fill="#21374f" font-size="19" font-weight="400" text-anchor="start">对照原需求、变更、最终代码与证据</text>
+<text x="496" y="857" fill="#21374f" font-size="19" font-weight="400" text-anchor="start">确认未遗漏、未误改、所有条件满足</text>
+<polyline points="720,874 720,902" class="edge"/>
+<rect x="477" y="902" width="486" height="100" rx="14" fill="#e8f7f5" stroke="#25837b" stroke-width="2"/>
+<rect x="478" y="916" width="6" height="72" rx="3" fill="#25837b"/>
+<text x="496" y="933" fill="#19645e" font-size="23" font-weight="700" text-anchor="start">6  整单复盘与交付</text>
+<text x="496" y="960" fill="#21374f" font-size="19" font-weight="400" text-anchor="start">比较预计与实际用时、返工原因</text>
+<text x="496" y="985" fill="#21374f" font-size="19" font-weight="400" text-anchor="start">归纳可复用改进，明确交付与风险</text>
+<polyline points="720,1002 720,1031" class="edge"/>
+<rect x="477" y="1031" width="486" height="105" rx="14" fill="#e8f7f5" stroke="#25837b" stroke-width="2"/>
+<rect x="478" y="1045" width="6" height="77" rx="3" fill="#25837b"/>
+<text x="496" y="1062" fill="#19645e" font-size="23" font-weight="700" text-anchor="start">开发完成，独立跟进 Bug</text>
+<text x="496" y="1089" fill="#21374f" font-size="19" font-weight="400" text-anchor="start">封版前按独立开发 / 验收记录</text>
+<text x="496" y="1114" fill="#21374f" font-size="19" font-weight="400" text-anchor="start">Bug 单独计时，不重开原开发</text>
+<rect x="40" y="330" width="382" height="208" rx="14" fill="#fff4e0" stroke="#ae6c10" stroke-width="2"/>
+<rect x="41" y="344" width="6" height="180" rx="3" fill="#ae6c10"/>
+<text x="59" y="361" fill="#8a500c" font-size="23" font-weight="700" text-anchor="start">外部依赖 / 卡点</text>
+<text x="59" y="388" fill="#21374f" font-size="19" font-weight="400" text-anchor="start">明确缺项、负责人和沟通状态</text>
+<text x="59" y="413" fill="#21374f" font-size="19" font-weight="400" text-anchor="start">获准后向责任方请求交付</text>
+<text x="59" y="438" fill="#21374f" font-size="19" font-weight="400" text-anchor="start">其他不受影响的条目继续做</text>
+<text x="59" y="463" fill="#21374f" font-size="19" font-weight="400" text-anchor="start">主控计划核查或等待新消息</text>
+<text x="59" y="488" fill="#21374f" font-size="19" font-weight="400" text-anchor="start">有有效回复再恢复该项</text>
+<polyline points="477,427 422,427" class="edge"/>
+<text x="450" y="417" fill="#40566f" font-size="17" font-weight="600" text-anchor="middle">缺资料</text>
+<polyline points="231,538 231,571 450,571 450,460 477,460" class="return"/>
+<text x="354" y="560" fill="#8a500c" font-size="17" font-weight="600" text-anchor="middle">交付 / 回复有效</text>
+<polyline points="909,686 1038,686 1038,429 963,429" class="return"/>
+<text x="1180" y="677" fill="#8a500c" font-size="17" font-weight="600" text-anchor="middle">不通过 / 修复后复验</text>
+<polyline points="963,822 1073,822 1073,558 963,558" class="return"/>
+<text x="1218" y="813" fill="#8a500c" font-size="17" font-weight="600" text-anchor="middle">Review 有缺项：补齐并复验</text>
+<rect x="1010" y="125" width="390" height="210" rx="14" fill="#f3f6fa" stroke="#8394a8" stroke-width="2"/>
+<rect x="1011" y="139" width="6" height="182" rx="3" fill="#8394a8"/>
+<text x="1029" y="156" fill="#374c63" font-size="23" font-weight="700" text-anchor="start">统一工作条目与看板</text>
+<text x="1029" y="183" fill="#21374f" font-size="19" font-weight="400" text-anchor="start">开发、验收分阶段展示</text>
+<text x="1029" y="208" fill="#21374f" font-size="19" font-weight="400" text-anchor="start">完成 / 进行中 / 等待 / 卡住</text>
+<text x="1029" y="233" fill="#21374f" font-size="19" font-weight="400" text-anchor="start">卡点显示负责人和确认状态</text>
+<text x="1029" y="258" fill="#21374f" font-size="19" font-weight="400" text-anchor="start">预估、实际用时及验收证据</text>
+<text x="1029" y="283" fill="#21374f" font-size="19" font-weight="400" text-anchor="start">可选工作流专用看板</text>
+<rect x="40" y="881" width="382" height="192" rx="14" fill="#f1ebff" stroke="#7853bf" stroke-width="2"/>
+<rect x="41" y="895" width="6" height="164" rx="3" fill="#7853bf"/>
+<text x="59" y="912" fill="#50348a" font-size="23" font-weight="700" text-anchor="start">规则持续改进</text>
+<text x="59" y="939" fill="#21374f" font-size="19" font-weight="400" text-anchor="start">过程问题：立即处理、找根因</text>
+<text x="59" y="964" fill="#21374f" font-size="19" font-weight="400" text-anchor="start">有必要才修订通用规则</text>
+<text x="59" y="989" fill="#21374f" font-size="19" font-weight="400" text-anchor="start">整单复盘仍独立完成</text>
+<text x="59" y="1014" fill="#21374f" font-size="19" font-weight="400" text-anchor="start">下一单复用并核验改进</text>
+<polyline points="477,953 422,953" class="edge"/>
+<text x="450" y="943" fill="#40566f" font-size="17" font-weight="600" text-anchor="middle">沉淀</text>
+<rect x="48" y="1215" width="1344" height="90" rx="10" fill="#ffffff" stroke="#dbe3ed"/>
+<text x="65" y="1241" fill="#465d76" font-size="17" font-weight="500" text-anchor="start">示意：不同项目可替换任务拆分、功能实现、验收等 Skill 与工具；主控依据工作流进行判断。</text>
+<text x="65" y="1266" fill="#465d76" font-size="17" font-weight="500" text-anchor="start">外部依赖只卡受影响条目，其他工作继续。实机等必要验收没有证据时不把任务标为已完成。</text>
+<text x="65" y="1291" fill="#465d76" font-size="17" font-weight="500" text-anchor="start">此图仅说明一种通用功能开发方式；开源仓库附带的是最小功能示例，不内置完整业务工作流。</text>
+</svg>
