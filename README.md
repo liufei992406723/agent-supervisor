@@ -8,7 +8,9 @@
 
 ### 1. AS 监督器：持续监督，主控决策
 
-![AS 监督器的工作模式](docs/assets/supervisor-flow.svg)
+![AS 运行机制总览](docs/assets/supervisor-overview.png)
+
+需要了解完整的登记、调度与等待流程，可参见 [主控与详细流程图](docs/main-controller.md)。
 
 进程只观察会话、记录事实并唤起原主控；原主控读取工作流与 Worker 回执、判断下一步。Worker 负责执行。主控可按工作流宣布等待、设置下一次核查，或在证据齐备时完成任务。
 

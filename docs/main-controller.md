@@ -1,5 +1,11 @@
 # Original main-control session
 
+## Detailed control flow
+
+![AS detailed control flow](assets/supervisor-flow.svg)
+
+For a quick overview of the resident process and its two sessions, see the [runtime overview](../README.md).
+
 A user starts a task in an existing visible controller. Register its exact
 provider profile, session ID and project (normally this AS checkout). The
 runtime observes Worker completion and the controller's actual readiness,
