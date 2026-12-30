@@ -8,6 +8,13 @@ class ControllerAwait(Exception):
         super().__init__(message);self.retry_after=retry_after
 class ControllerUncertain(Exception):
     pass
+class ControllerInterrupted(Exception):
+    # Only after the exact native turn has a verified terminal failure/interruption.
+    def __init__(self,store,t,req,result):
+        super().__init__('原主控判断已真实停止；保留原回执，重新核对最新事实，不重派 Worker')
+        self.facts={'request_id':req['request_id'],'session':req['session'],
+                    'stop_reason':result.get('stopReason'),'terminal_text':result.get('text',''),
+                    'uncommitted_report':store.controller_report(t['id'],req['request_id'])}
 
 def history(store,t):
     rows=store.controller_history_events(t['id'])
@@ -47,8 +54,8 @@ def native_round(store,t,c,key,prompt,progress):
                 results[req['request_id']]=persist_result(store,t,req,r)
                 continue
             if r.get('status')=='complete' and r.get('stopReason') in ('failed','interrupted') and meta.get('asNativeDurableReceipt') is True:
-                persist_result(store,t,req,r)
-                raise ControllerUncertain('原主控判断已真实中断，保留原回执；请核实后恢复原主控，不自动重发。')
+                persisted=persist_result(store,t,req,r)
+                raise ControllerInterrupted(store,t,req,persisted)
             if meta.get('asNativeDurableReceipt') is True and r.get('status')=='unrecoverable':
                 raise ControllerUncertain('原主控原回执无法安全关联：'+str(r.get('reason',''))[:300]+'；需要核实，不会自动重发。')
             if r.get('status') in ('running','input_required') or state in ('running','busy','active','inprogress','input_required'):
@@ -67,7 +74,11 @@ def native_round(store,t,c,key,prompt,progress):
         store.event(t['id'],'controller_reset','New user instruction; prior controller results superseded after confirmed receipt.')
         raise ControllerAwait('有新用户指令，使用原主控会话重新判断最新状态。')
     prior=requests.get(key)
-    if prior:return dict(results[prior['request_id']],_as_request_id=prior['request_id'])
+    if prior:
+        result=results[prior['request_id']]
+        if prior.get('durable') is True and result.get('stopReason') in ('failed','interrupted'):
+            raise ControllerInterrupted(store,t,prior,result)
+        return dict(result,_as_request_id=prior['request_id'])
     if state in ('running','busy','active','inprogress','input_required'):
         raise ControllerAwait('原主控会话正在处理其他消息或等待回答，空闲后自动唤醒。')
     if scheduled_active(t) and state in ('unknown','unknown_desktop_state') and row.get('providerStatus')!='systemError':
@@ -98,5 +109,5 @@ def native_round(store,t,c,key,prompt,progress):
         raise ControllerAwait('原主控连接中断，查询同一回合回执；不会重复唤醒。') from exc
     persisted=persist_result(store,t,req,result)
     if meta.get('asNativeDurableReceipt') is True and persisted.get('stopReason') in ('failed','interrupted'):
-        raise ControllerUncertain('原主控判断已真实停止，保留同一原回执；核实后恢复，不自动重发。')
+        raise ControllerInterrupted(store,t,req,persisted)
     return dict(persisted,_as_request_id=req['request_id'])

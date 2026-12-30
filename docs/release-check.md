@@ -9,4 +9,4 @@
 - [x] `python -B -m unittest discover -s tests -q`：119 passed，0 failed；`node --test adapters/dsh-native/native.test.mjs`：10 passed，0 failed；测试均为隔离临时工程/模拟 Agent，不代替真实 Agent 重新联调。
 - [ ] 公开前由作者确认代码归属、第三方授权、最终开源许可证；重新复核发布文件和秘密扫描后再上传。
 
-维护规则见 [双版本维护](maintenance.md)；工作流接口见 [Workflow Interface v1](workflow-interface-v1.md)。当前仅备份至作者私有仓库，尚未公开。
+维护规则见 [双版本维护](maintenance.md)；工作流接口见 [Workflow Interface v1](workflow-interface-v1.md)。此目录尚未向任何外部平台发布。

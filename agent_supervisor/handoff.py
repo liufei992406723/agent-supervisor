@@ -5,6 +5,12 @@ from .scheduled_wake import CONTRACT as WAKE_CONTRACT,context as wake_context
 
 ROOT=Path(__file__).resolve().parents[1]
 MARKER='AS_CONTEXT_UNAVAILABLE'
+RECOVERY_GUIDANCE=('Worker recovery facts distinguish admission from a terminal response: a prior result is not evidence that the latest instruction ran. '
+    'If a prompt was not dispatched, diagnose the recorded error and resolve it or ask for the specific required input; do not blindly issue the same instruction. '
+    'If admitted but terminal state is unknown, do not redispatch. Once idle or interrupted is confirmed, examine available board, workspace and test evidence; '
+    'if the controller cannot read it, explicitly say which evidence is unavailable and direct the original Worker to inspect its current artifacts and checkpoints before continuing. '
+    'Do not infer partial work, repeat completed changes, or treat missing evidence as completion. The process does not have a full Worker transcript. '
+    'A prior interrupted controller report is uncommitted evidence, not a valid decision; verify actual outcomes and avoid repeating any completed side effects.')
 
 def missing_local_handoff(output,store,t,attempt):
     if not isinstance(output,str) or not output.strip().startswith(MARKER+' '):return False
@@ -76,7 +82,7 @@ def worker_prompt(store,t,board_commands,board_state,user_updates,family=''):
             +'\n完整任务/工作流快照：'+str(static)+'\n本轮完整指令、新增用户消息、已有证据和看板：'+str(step)
             +'\n本轮：'+tail_text(t['prompt'])+'\n'+read+' 按原规则、项目 AGENTS.md 及适用 Skill 执行；证据和授权不变，独立可做先做。严禁越权、修改其他工程或推送。'
             +no_communication(t)+'\n如本任务 AS 快照或本轮指令文件不可读，先停止，不猜测、不执行任何新操作，仅回复 '+MARKER+' 加准确缺失文件路径。若业务资料、授权、工具或外部文档不可用，记录真实卡点和具体原因，交主控判断，不使用此标记。面向人的消息、进展及最终回执使用中文，机器标记不翻译。'
-            +' 按实际工作流回写进度；区分实际验收和离线验证，缺必要证据不能报完成。结束给出已做、未做、实际证据与卡点。\n'
+            +' 续做先核对实际成果及未完成证据，不重做已完成操作。按实际工作流回写进度；区分实际验收和离线验证，缺必要证据不能报完成。结束给出已做、未做、实际证据与卡点。\n'
             +board_commands)
 
 def report_file(store,t,request):
@@ -90,6 +96,7 @@ def optional_worker_read_ack(store,t,event_kind,attempt):
     # originating controller independently checks the exact current Desktop
     # turn with official tools after visibly relaying it.
     if event_kind!='decision_raw' or attempt!=0 or t.get('worker_unconfirmed') or t.get('requested') or t['workflow'].get('worker_surface') not in ('native-create','native-existing'):return ''
+    if store.worker_recovery_context(t['id'])['current_instruction_admitted'] is False:return ''
     binding=t['workflow'].get('controller') or {};sid=t.get('session')
     def native_uuid(value):
         try:return isinstance(value,str) and str(uuid.UUID(value))==value.lower()
@@ -109,9 +116,11 @@ def optional_worker_read_ack(store,t,event_kind,attempt):
 def controller_prompt(store,t,request,event_kind,full_prompt,context,attempt,error=''):
     static=static_context(store,t);path=static.parent
     stage='completion' if event_kind=='completion_review_raw' else 'decision'
+    worker_recovery=store.worker_recovery_context(t['id'])
     facts=atomic(path/('controller-'+request+'.json'),
         {'task_id':t['id'],'phase':stage,'worker_result':t.get('last_output',''),
-         'state':t['status'],'reason':t['reason'],'existing_evidence':t['evidence'],
+         'state':t['status'],'reason':t['reason'],'existing_evidence':t['evidence'],'worker_recovery':worker_recovery,'recovery_guidance':RECOVERY_GUIDANCE,
+         'controller_interruption':store.latest_controller_interruption(t['id']),
          'worker_attempts':t['attempts'],'user_updates':store.user_updates(t['id']),
          'context':context or {},'format_retry_error':error,
          'scheduled_check':{k:t.get(k) for k in ('wake_id','wake_at','wake_instruction','wake_started_at')} if t.get('wake_started_at') is not None else None})
@@ -127,9 +136,9 @@ def controller_prompt(store,t,request,event_kind,full_prompt,context,attempt,err
     else:
         lead='SUPERVISOR_DECISION｜'+title
         shape='{"action":"continue|wait|blocked|complete","reason":"事实","prompt":"continue具体指令","evidence":{"阶段ID":"证据"},"status_report":{"summary":"一句话","handled":"已做","next_step":"下一步/解除条件"}}；complete须全部阶段证据。'
-    return (lead+'\n原主控：任务 '+t['id']+'，目标工程 '+t['project']+'。'+('执行会话终态未核实；禁止派发新工作或认定完成，只作读取核实、等待、明确待用户协助的判断。wait 表示持续低频读取原执行回合等待真实终态；blocked 表示确有外部条件或需要用户处理。' if t.get('worker_unconfirmed') else '执行会话本轮已返回；')+'预览：'+tail_text(t.get('last_output',''),260)
+    return (lead+'\n原主控：任务 '+t['id']+'，目标工程 '+t['project']+'。'+('执行会话终态未核实；禁止派发新工作或认定完成，只作读取核实、等待、明确待用户协助的判断。wait 表示持续低频读取原执行回合等待真实终态；blocked 表示确有外部条件或需要用户处理。' if t.get('worker_unconfirmed') else 'Worker 指令未派发；' if worker_recovery['current_instruction_admitted'] is False else 'Worker 原回合已停止但缺少本轮结果；' if worker_recovery['current_instruction_admitted'] and not worker_recovery['last_worker_result_is_current'] else '执行会话本轮已返回；')+'预览：'+tail_text(t.get('last_output',''),260)
             +'\n完整任务/规则：'+str(static)+'\n本次最新证据、工作流看板和用户补充：'+str(facts)
-            +'\n必遵守快照 common_rules；首次/上下文丢失必读，按需回读工作流、原需求及证据；补充旧完整说明：'+str(fallback)
+            +'\n必遵守快照 common_rules；首次/上下文丢失必读，按需回读工作流、原需求及证据；补充旧完整说明：'+str(fallback)+'\n按本轮 recovery_guidance 核对回执状态及缺失证据，不盲目重发。'
             +'\n你只判断/核实；除指定回执文件与 report-decision 外，不写任务/工程、不启动新任务、不外发或扩大权限。'+no_communication(t)
             +' 缺实际工作流必需证据时明确缺项及补验动作；不以模拟冒充真实结果。'
             + '\n把机器判断按以下结构写入本次专属 UTF-8 JSON 文件：'+str(report)+'\n'+shape

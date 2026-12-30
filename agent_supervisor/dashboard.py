@@ -298,7 +298,7 @@ def supervision_view(task,process,last,now=None,worker=None,judge=None,watch=Non
     if worker:
         worker_label={
             'dispatch':'已派发，等待回复','worker_result':'本轮已结束，回执已收到',
-            'worker_error':'连接中断，实际状态待核对',
+            'worker_error':'连接中断，实际状态待核对','worker_dispatch_failure':'本轮指令未派发，交原主控处理',
             'worker_observation_error':'连接核对失败',
         }.get(worker.get('kind'),'状态待核实')
         if worker.get('kind')=='worker_observation':
@@ -346,6 +346,8 @@ def supervision_view(task,process,last,now=None,worker=None,judge=None,watch=Non
     if task.get('worker_unconfirmed') and status not in ('cancelled','complete'):
         if status in ('review','judging'):
             label,tone,condition='原主控核实 Worker','pending','当前执行回合终态未核实；交原主控判断，保留工程与会话占用，不重新派发。'
+        elif status=='paused':
+            label,tone,condition='监督已暂停，原回合待核实','hold','已停止后续派发；原 Worker 是否结束尚未确认，恢复后先核实同一回合。'
         elif status=='uncertain' and next_at>=1e19:
             label,tone,condition='等待新证据或人工核实','warning','原主控已判断或无法继续核实；需新证据或确认原 Worker 无在途工作，不重复唤醒或派发。'
     watching=(status=='uncertain' and bool(task.get('worker_unconfirmed')) and isinstance(watch,dict)

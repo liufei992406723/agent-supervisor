@@ -79,8 +79,7 @@ class Store:
             row=db.execute("SELECT instance,phase FROM daemon_state WHERE slot=1").fetchone()
             if row and row['phase'] in ('running','draining'):
                 db.execute("UPDATE daemon_state SET phase='unexpected_exit',reason='process lock released without clean stop' WHERE slot=1")
-                db.execute("UPDATE tasks SET status='uncertain',reason='worker execution interrupted; reconcile session before retry',requested=CASE WHEN requested='cancel' THEN 'cancel' ELSE '' END WHERE status='running'")
-                db.execute("UPDATE tasks SET status=CASE WHEN requested='cancel' THEN 'judge_unavailable' WHEN requested='pause' AND wake_started_at IS NOT NULL THEN 'paused' ELSE 'review' END,previous=CASE WHEN requested='pause' AND wake_started_at IS NOT NULL THEN 'review' ELSE previous END,next_at=CASE WHEN requested='cancel' THEN 1e20 ELSE next_at END,reason='supervisor judgment interrupted',requested=CASE WHEN requested='cancel' THEN 'cancel' ELSE '' END WHERE status='judging'")
+                self._recover_tasks(db)
                 self._notification(db,'daemon_unexpected_exit',row['instance']+' process lock released without clean stop')
     def _row(self,r):
         if r is None:raise KeyError('task not found')
@@ -125,6 +124,40 @@ class Store:
         with self.db() as db:
             boundary=db.execute("SELECT COALESCE(MAX(seq),0) FROM events WHERE task=? AND kind IN ('decision','controller_reset')",(id,)).fetchone()[0]
             return [dict(r) for r in db.execute("SELECT * FROM events WHERE task=? AND seq>? AND kind IN ('controller_dispatch','controller_result','controller_receipt_unknown') ORDER BY seq",(id,boundary))]
+    def worker_recovery_context(self,id):
+        # Independent of the recent log tail and of whether the last output was consumed.
+        with self.db() as db:
+            t=db.execute('SELECT session,attempts,prompt,reason,worker_unconfirmed FROM tasks WHERE id=?',(id,)).fetchone()
+            if not t:raise KeyError(id)
+            def latest(kinds):
+                return db.execute('SELECT seq,kind,body FROM events WHERE task=? AND kind IN ('+','.join('?' for _ in kinds)+') ORDER BY seq DESC LIMIT 1',(id,*kinds)).fetchone()
+            marker=latest(('worker_preparing','dispatch','worker_dispatch_failure'))
+            result=latest(('worker_result',))
+            observation=latest(('worker_observation',))
+            receipt=latest(('dispatch_receipt',))
+            terminal=latest(('worker_terminal_receipt',))
+            dispatched=marker['kind']=='dispatch' if marker else None
+            failure=json.loads(marker['body']) if marker and marker['kind']=='worker_dispatch_failure' else None
+            current=bool(dispatched and result and result['seq']>marker['seq'])
+            instruction=marker['body'] if dispatched else failure['instruction'] if failure else t['prompt']
+            observed=json.loads(observation['body']) if dispatched and observation and observation['seq']>marker['seq'] else None
+            # Receipt is from the exact admitted attempt, never the previous turn.
+            r=json.loads(receipt['body']) if dispatched and receipt and receipt['seq']>marker['seq'] else None
+            if r and (r.get('session')!=t['session'] or r.get('attempt')!=t['attempts']):r=None
+            terminal_receipt=json.loads(terminal['body']) if r and terminal and terminal['seq']>marker['seq'] else None
+            if terminal_receipt and any(terminal_receipt.get(k)!=r.get(k) for k in ('session','attempt','request_id')):terminal_receipt=None
+            return {'worker_session':t['session'],'worker_attempts':t['attempts'],
+                    'instruction':instruction,'current_instruction_admitted':dispatched,
+                    'delivery':'not_dispatched' if dispatched is False else 'terminal_result_received' if current else 'unknown_after_admission' if dispatched else 'unrecorded',
+                    'failure':failure,'dispatch_receipt':r,'terminal_receipt':terminal_receipt,'last_observation':observed,
+                    'worker_unconfirmed':bool(t['worker_unconfirmed']),
+                    'last_worker_result_is_current':current,
+                    'last_verified_worker_result':result['body'] if result and not current else None,
+                    'recorded_reason':t['reason']}
+    def latest_controller_interruption(self,id):
+        with self.db() as db:
+            row=db.execute("SELECT body FROM events WHERE task=? AND kind='controller_interrupted' AND seq>(SELECT COALESCE(MAX(seq),0) FROM events WHERE task=? AND kind='decision') ORDER BY seq DESC LIMIT 1",(id,id)).fetchone()
+            return json.loads(row['body']) if row else None
     def latest_dispatch_receipt(self,id):
         with self.db() as db:
             row=db.execute("SELECT body FROM events WHERE task=? AND kind='dispatch_receipt' ORDER BY seq DESC LIMIT 1",(id,)).fetchone()
@@ -169,7 +202,7 @@ class Store:
             except (TypeError,ValueError):return None
     def latest_worker_activity(self,id):
         with self.db() as db:
-            row=db.execute("SELECT kind,at,CASE WHEN kind='worker_observation' THEN body ELSE '' END AS body FROM events WHERE task=? AND kind IN ('dispatch','worker_result','worker_error','worker_observation','worker_observation_error') ORDER BY seq DESC LIMIT 1",(id,)).fetchone()
+            row=db.execute("SELECT kind,at,CASE WHEN kind='worker_observation' THEN body ELSE '' END AS body FROM events WHERE task=? AND kind IN ('dispatch','worker_result','worker_error','worker_observation','worker_observation_error','worker_dispatch_failure') ORDER BY seq DESC LIMIT 1",(id,)).fetchone()
         if not row:return None
         r=dict(row)
         if r['kind']=='worker_observation':
@@ -482,8 +515,25 @@ class Store:
             if target=='running':query+=' AND worker_unconfirmed=0'
             if expected_updated is not None:query+=' AND updated=?';args+= (expected_updated,)
             cur=db.execute(query,args)
+            if cur.rowcount==1 and target=='running':
+                self._event(db,id,'worker_preparing','Worker prompt not admitted')
             return cur.rowcount==1
-    def finish(self,id,source,expected_user_seq=None,decision_event=None,watch_event=None,**kw):
+    def admit_worker_dispatch(self,id,session,request_id=None,durable=False,expected_user_seq=None):
+        # Admission and its identity must survive a process crash as one transaction.
+        with self.db() as db:
+            db.execute('BEGIN IMMEDIATE')
+            row=db.execute('SELECT status,requested,session,attempts,prompt FROM tasks WHERE id=?',(id,)).fetchone()
+            if not row or row['status']!='running' or row['requested'] or row['session']!=session:return False
+            if expected_user_seq is not None and db.execute("SELECT COALESCE(MAX(seq),0) FROM events WHERE task=? AND kind='user_update'",(id,)).fetchone()[0]!=expected_user_seq:return False
+            marker=db.execute("SELECT kind FROM events WHERE task=? AND kind IN ('worker_preparing','dispatch') ORDER BY seq DESC LIMIT 1",(id,)).fetchone()
+            if not marker or marker['kind']!='worker_preparing':return False
+            attempt=row['attempts']+1
+            db.execute('UPDATE tasks SET attempts=?,updated=? WHERE id=?',(attempt,time.time(),id))
+            self._event(db,id,'dispatch',row['prompt'])
+            if request_id:
+                self._event(db,id,'dispatch_receipt',json.dumps({'session':session,'attempt':attempt,'request_id':request_id,'durable':durable}))
+            return True
+    def finish(self,id,source,expected_user_seq=None,decision_event=None,watch_event=None,worker_failure_event=None,controller_interruption_event=None,**kw):
         with self.db() as db:
             db.execute('BEGIN IMMEDIATE')
             row=db.execute('SELECT status,requested,worker_unconfirmed,workflow,wake_id,wake_started_at FROM tasks WHERE id=?',(id,)).fetchone()
@@ -513,6 +563,7 @@ class Store:
                 if not (row['requested']=='cancel' and unresolved):
                     kw['previous']=kw.get('status','review')
                     kw['status']='cancelled' if row['requested']=='cancel' else 'paused'
+                    if kw['status']=='paused' and kw['previous']=='uncertain':kw['worker_unconfirmed']=1
                     kw['requested']=''
                     if row['requested']=='cancel' and not str(kw.get('reason','')).startswith(('Worker turn stopped','Confirmed original Worker','Cancelled before')):
                         kw['reason']='Cancellation confirmed at a safe task boundary'
@@ -532,19 +583,23 @@ class Store:
             db.execute('UPDATE tasks SET '+','.join(k+'=?' for k in kw)+' WHERE id=?',(*kw.values(),id))
             if decision_event is not None:self._event(db,id,'decision',json.dumps(decision_event,ensure_ascii=False))
             if watch_event is not None:self._event(db,id,'worker_watch',json.dumps(watch_event,ensure_ascii=False))
+            if worker_failure_event is not None:self._event(db,id,'worker_dispatch_failure',json.dumps(worker_failure_event,ensure_ascii=False))
+            if controller_interruption_event is not None:
+                self._event(db,id,'controller_interrupted',json.dumps(controller_interruption_event,ensure_ascii=False))
+                self._event(db,id,'controller_reset','Verified original main-control terminal failure; discard incomplete judgment, retain evidence.')
             if 'status' in kw and kw['status']!=source:self._task_notice(db,id,kw['status'],kw.get('reason',''))
             return True
     def notify(self,id,message):
         with self.db() as db:
             db.execute('BEGIN IMMEDIATE')
-            r=db.execute('SELECT status,previous,requested,worker_unconfirmed FROM tasks WHERE id=?',(id,)).fetchone()
+            r=db.execute('SELECT status,previous,requested,worker_unconfirmed,workflow FROM tasks WHERE id=?',(id,)).fetchone()
             if not r or r['status'] in TERMINAL or r['requested']=='cancel':raise ValueError('task unavailable')
             self._event(db,id,'user_update',message)
             self._clear_wake(db,id)
             db.execute('UPDATE tasks SET updated=? WHERE id=?',(time.time(),id))
             if r['status']=='uncertain' and r['worker_unconfirmed']:
                 db.execute("UPDATE tasks SET failures=0,next_at=0,updated=? WHERE id=?",(time.time(),id))
-            elif r['status'] in ('waiting','blocked','judge_unavailable'):
+            elif r['status'] in ('waiting','blocked','judge_unavailable') or (r['status']=='queued' and json.loads(r['workflow']).get('controller')):
                 db.execute("UPDATE tasks SET status='review',next_at=0,updated=? WHERE id=?",(time.time(),id))
             elif r['status']=='paused' and not r['worker_unconfirmed']:
                 db.execute("UPDATE tasks SET previous='review' WHERE id=?",(id,))
@@ -561,9 +616,16 @@ class Store:
                     new_status='uncertain' if s=='paused' or (r['worker_unconfirmed'] and s not in ACTIVE) else s
                     db.execute("UPDATE tasks SET requested='cancel',status=?,reason=?,next_at=0 WHERE id=?",(new_status,'Cancellation requested; waiting for Worker to end or verification of no in-flight work',id))
                 elif s in ACTIVE:db.execute('UPDATE tasks SET requested=? WHERE id=?',(action,id))
-                else:db.execute('UPDATE tasks SET status=?,previous=? WHERE id=?',('paused' if action=='pause' else 'cancelled',s,id))
+                else:
+                    db.execute('UPDATE tasks SET status=?,previous=?,worker_unconfirmed=? WHERE id=?',
+                               ('paused' if action=='pause' else 'cancelled',s,1 if action=='pause' and s=='uncertain' else r['worker_unconfirmed'],id))
             elif action=='resume':
                 if r['requested']=='cancel':raise ValueError('cancellation pending; verify actual in-flight work first')
+                if r['requested']=='pause' and s in ACTIVE:
+                    # Resume during the same live round revokes the pending pause;
+                    # it cannot send another prompt or change the active session.
+                    db.execute("UPDATE tasks SET requested='',updated=? WHERE id=?",(time.time(),id))
+                    self._event(db,id,action,s);return
                 if r['worker_unconfirmed']:
                     if s=='paused':
                         target='review' if r['wake_started_at'] is not None and r['previous'] in ('review','judge_unavailable') else 'uncertain'
@@ -573,7 +635,7 @@ class Store:
                 if s=='paused':db.execute("UPDATE tasks SET status=?,requested='',next_at=0 WHERE id=?",(r['previous'] or 'review',id))
                 elif s in ('waiting','blocked','judge_unavailable'):
                     if s in ('waiting','blocked'):self._clear_wake(db,id)
-                    db.execute("UPDATE tasks SET status='review',next_at=0 WHERE id=?",(id,))
+                    db.execute("UPDATE tasks SET status='review',next_at=0,failures=0 WHERE id=?",(id,))
                 else:raise ValueError('cannot resume '+s+'; uncertain requires reconciliation')
             elif action=='reconcile':
                 if s!='uncertain' and not (s=='judge_unavailable' and r['requested']=='cancel'):raise ValueError('only uncertain tasks can be reconciled')
@@ -587,5 +649,29 @@ class Store:
             if after!=s:self._task_notice(db,id,after,action)
     def recover(self):
         with self.db() as db:
-            db.execute("UPDATE tasks SET status='uncertain',reason='worker dispatch interrupted; verify session before reconciliation',requested=CASE WHEN requested='cancel' THEN 'cancel' ELSE '' END WHERE status='running'")
-            db.execute("UPDATE tasks SET status=CASE WHEN requested='cancel' THEN 'judge_unavailable' WHEN requested='pause' AND wake_started_at IS NOT NULL THEN 'paused' ELSE 'review' END,previous=CASE WHEN requested='pause' AND wake_started_at IS NOT NULL THEN 'review' ELSE previous END,next_at=CASE WHEN requested='cancel' THEN 1e20 ELSE next_at END,reason='judgment interrupted',requested=CASE WHEN requested='cancel' THEN 'cancel' ELSE '' END WHERE status='judging'")
+            db.execute("BEGIN IMMEDIATE")
+            self._recover_tasks(db)
+    def _recover_tasks(self,db):
+        # A preparation marker without a later admission proves no business
+        # prompt was sent. Reusing a bound session is safe; a missing session
+        # may hide interrupted native creation, so hand that back to the controller.
+        for row in db.execute("SELECT id,session,attempts,prompt,requested,workflow FROM tasks WHERE status='running'").fetchall():
+            marker=db.execute("SELECT kind FROM events WHERE task=? AND kind IN ('worker_preparing','dispatch') ORDER BY seq DESC LIMIT 1",(row['id'],)).fetchone()
+            if not marker or marker['kind']!='worker_preparing':continue
+            requested=row['requested']
+            reason='进程中断前 Worker 指令尚未派发；恢复同一已绑定会话'
+            status='queued'
+            if not row['session']:
+                status='review' if json.loads(row['workflow']).get('controller') else 'blocked'
+                reason='Worker 指令尚未派发；原会话创建或绑定结果需要核实'
+                self._event(db,row['id'],'worker_dispatch_failure',json.dumps({'instruction':row['prompt'],'error':reason,'attempts':row['attempts'],'delivery':'not_dispatched','stage':'preparation_interrupted'},ensure_ascii=False))
+            previous=status
+            if requested=='cancel':status='cancelled'
+            elif requested=='pause':status='paused'
+            db.execute("UPDATE tasks SET status=?,reason=?,requested='',previous=?,next_at=0,updated=? WHERE id=?",(status,reason,previous if status=='paused' else '',time.time(),row['id']))
+            self._task_notice(db,row['id'],status,reason)
+        # Pause is durable user intent, not a request to terminate an Agent.
+        # Keep supervision paused and reconcile the exact turn on resume.
+        db.execute("UPDATE tasks SET status='paused',previous='uncertain',worker_unconfirmed=1,reason='已保留暂停请求；原 Worker 终态未核实，恢复后先核实',requested='',next_at=0 WHERE status='running' AND requested='pause'")
+        db.execute("UPDATE tasks SET status='uncertain',reason='worker dispatch interrupted; verify session before reconciliation',requested=CASE WHEN requested='cancel' THEN 'cancel' ELSE '' END WHERE status='running'")
+        db.execute("UPDATE tasks SET status=CASE WHEN requested='cancel' THEN 'judge_unavailable' WHEN requested='pause' THEN 'paused' ELSE 'review' END,previous=CASE WHEN requested='pause' THEN 'review' ELSE previous END,next_at=CASE WHEN requested='cancel' THEN 1e20 ELSE next_at END,reason='judgment interrupted',requested=CASE WHEN requested='cancel' THEN 'cancel' ELSE '' END WHERE status='judging'")

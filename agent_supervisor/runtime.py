@@ -4,8 +4,8 @@ from pathlib import Path
 from .acp import client, require_native_creation
 from .supervisor import make_prompt, parse, make_completion_prompt, parse_completion
 from .workflow_adapters import adapter_for
-from .controller import ControllerAwait,ControllerUncertain,native_round,pending_durable_controller,history as controller_history
-from .handoff import worker_prompt,controller_prompt,MARKER,missing_local_handoff
+from .controller import ControllerAwait,ControllerUncertain,ControllerInterrupted,native_round,pending_durable_controller,history as controller_history
+from .handoff import worker_prompt,controller_prompt,MARKER,missing_local_handoff,RECOVERY_GUIDANCE
 from . import test_policy,scheduled_wake
 
 DEFAULT_MAX_ATTEMPTS=60
@@ -66,8 +66,9 @@ class Runtime:
 
     def run_worker(self,t):
         id=t['id']
+        previous_failure=self.store.worker_recovery_context(id)['failure']
         if not self.store.claim(id,t['status'],'running',expected_updated=t['updated']):return
-        sent=False;dispatch_id=None
+        sent=False;dispatch_id=None;native_creation_pending=False
         try:
             limit=t.get('max_attempts') or self.max_attempts
             if t['attempts']>=limit:
@@ -76,8 +77,14 @@ class Runtime:
             if not self.test_allowed(t,agents):
                 self.store.finish(id,'running',status='blocked',reason='无通讯测试启动条件不满足（模式无效、Agent 未配置或默认隔离未核实），未调用模型');return
             if t['worker'] not in agents or t['supervisor'] not in agents:
-                self.store.finish(id,'running',status='blocked',reason='执行或监督 Agent 未配置，未调用模型');return
+                missing=[name for name in (t['worker'],t['supervisor']) if name not in agents]
+                reason='执行或监督 Agent 未配置，未调用模型：'+', '.join(dict.fromkeys(missing))
+                failure={'instruction':t['prompt'],'error':reason,'attempts':t['attempts'],'delivery':'not_dispatched','stage':'agent_configuration'}
+                self.store.finish(id,'running',status='review' if t['workflow'].get('controller') and t['supervisor'] in agents else 'blocked',reason=reason,failures=0,next_at=0,worker_failure_event=failure);return
             w=t['workflow']
+            if not t['session'] and previous_failure and previous_failure.get('stage') in ('session_creation_unknown','preparation_interrupted'):
+                reason='原 Worker 会话创建或绑定结果未核实；核实并绑定真实会话后再继续，禁止重复创建'
+                self.store.finish(id,'running',status='blocked',reason=reason,worker_failure_event=previous_failure);return
             for name,digest in w.get('reference_manifest',{}).items():
                 ref=Path(w['reference_dir'])/name
                 if not ref.is_file() or hashlib.sha256(ref.read_bytes()).hexdigest()!=digest:
@@ -85,8 +92,12 @@ class Runtime:
             board=self.task_board(t)
             with client(agents[t['worker']],t['project']) as c:
                 if w.get('worker_surface')=='native-create':require_native_creation(c)
+                native_creation_pending=w.get('worker_surface')=='native-create' and not t['session']
                 sid=c.session(t['session']);self.store.change(id,session=sid)
-                prompt=('工作流参考目录：'+w.get('reference_dir','无')+'\n按本次已授权工作流执行；遵守目标工程 AGENTS.md 和实际存在的 Skill，缺失则报告。不得擅自扩大权限/改其他工程。\n工作流：'+w['rules']+'\n阶段：'+json.dumps(w['stages'],ensure_ascii=False)+'\n目标：'+t['goal']+'\n本轮任务：'+t['prompt']+'\n已知用户补充：'+json.dumps([e['body'] for e in self.store.user_updates(id)],ensure_ascii=False)+'\n结束时如实报告已做、未做、测试/文件证据、阻碍；不要只说完成。')
+                native_creation_pending=False
+                user_updates=self.store.user_updates(id)
+                user_seq=max((e['seq'] for e in user_updates),default=0)
+                prompt=('工作流参考目录：'+w.get('reference_dir','无')+'\n按本次已授权工作流执行；遵守目标工程 AGENTS.md 和实际存在的 Skill，缺失则报告。不得擅自扩大权限/改其他工程。\n工作流：'+w['rules']+'\n阶段：'+json.dumps(w['stages'],ensure_ascii=False)+'\n目标：'+t['goal']+'\n本轮任务：'+t['prompt']+'\n已知用户补充：'+json.dumps([e['body'] for e in user_updates],ensure_ascii=False)+'\n续做先核对实际工作成果和未完成证据，不原样重做已完成操作。结束时如实报告已做、未做、测试/文件证据、阻碍；不要只说完成。')
                 if board:
                     prompt=adapter_for(w).worker_context(self.store.path.parent,t,board)+prompt
                 prompt=self.family_context(t)+('\n通用规则：\n'+w['common_rules']+'\n' if w.get('common_rules') else '')+prompt
@@ -96,20 +107,19 @@ class Runtime:
                         adapter=adapter_for(w)
                         board_commands=adapter.worker_context(self.store.path.parent,t,board,include_state=False) if board else ''
                         board_facts=adapter.judge_context(board) if board else ''
-                        prompt=worker_prompt(self.store,t,board_commands,board_facts,self.store.user_updates(id),self.family_context(t))
+                        prompt=worker_prompt(self.store,t,board_commands,board_facts,user_updates,self.family_context(t))
                     except OSError:
                         self.store.event(id,'worker_handoff_inline','Local context file unavailable before dispatch; original inline instructions preserved.')
                 if self.store.get(id)['requested']=='cancel':
                     self.store.finish(id,'running',status='cancelled',reason='Cancelled before Worker dispatch');return
-                # Count dispatched model turns, not attempts to initialize ACP.
-                self.store.change(id,attempts=t['attempts']+1)
-                self.store.warn_limit(id,limit,t['attempts']+1)
-                self.store.event(id,'dispatch',t['prompt'])
+                # Durably admit the exact turn before crossing the transport boundary.
                 meta=getattr(c,'cap',{}).get('_meta',{})
                 if meta.get('asNativeReceipt') is True or meta.get('asNativeCancel') is True:
                     dispatch_id=uuid.uuid4().hex
-                    self.store.event(id,'dispatch_receipt',json.dumps({'session':sid,'attempt':t['attempts']+1,'request_id':dispatch_id,'durable':meta.get('asNativeDurableReceipt') is True}))
+                if not self.store.admit_worker_dispatch(id,sid,dispatch_id,meta.get('asNativeDurableReceipt') is True,expected_user_seq=user_seq if w.get('controller') else None):
+                    self.store.finish(id,'running',status='review' if w.get('controller') else 'queued',reason='Worker 指令尚未派发；派发前新增消息或控制请求，重新判断');return
                 sent=True
+                self.store.warn_limit(id,limit,t['attempts']+1)
                 def update(u):
                     if u.get('sessionUpdate')=='as_cancel_status' and self.store.get(id)['requested']=='cancel':
                         self.store.event(id,'worker_cancel_adapter',json.dumps({'accepted':u.get('accepted') is True,'reason':str(u.get('reason',''))[:200]}))
@@ -151,10 +161,16 @@ class Runtime:
             failures=t['failures']+1
             if sent:
                 self.store.finish(id,'running',status='uncertain',reason=msg,failures=failures,next_at=time.time()+2 if dispatch_id else 0)
-            elif error_kind(exc)=='transient' and failures<=MAX_RETRIES:
+            elif not native_creation_pending and error_kind(exc)=='transient' and failures<=MAX_RETRIES:
                 self.store.finish(id,'running',status='queued',reason=f'连接尚未派发；第 {failures}/{MAX_RETRIES} 次退避：{msg}',failures=failures,next_at=retry_at(failures))
             else:
-                self.store.finish(id,'running',status='blocked',reason=msg,failures=failures)
+                # No prompt crossed the transport boundary. Preserve the prior
+                # reply and notify the original controller exactly through review.
+                reason='Worker 本轮指令尚未派发：'+msg
+                failure={'instruction':t['prompt'],'error':msg,'attempts':t['attempts'],
+                         'failure_count':failures,'delivery':'not_dispatched','stage':'session_creation_unknown' if native_creation_pending else 'dispatch_preparation'}
+                self.store.finish(id,'running',status='review' if t['workflow'].get('controller') else 'blocked',
+                    reason=reason,failures=0 if t['workflow'].get('controller') else failures,next_at=0,worker_failure_event=failure)
 
     def recovery_receipt(self,t):
         r=self.store.latest_dispatch_receipt(t['id'])
@@ -315,7 +331,10 @@ class Runtime:
                 self.store.finish(id,'judging',status='blocked',reason='无通讯测试启动条件不满足（模式无效、Agent 未配置或默认隔离未核实），未调用模型');return
             board=self.task_board(t)
             cwd=t['project'] if board else Path(__file__).resolve().parents[1]
-            prompt=make_prompt(t,before)+self.family_context(t)+'\n面向人的信息与回执使用中文。'
+            worker_facts=self.store.worker_recovery_context(id)
+            prompt=make_prompt(t,before)+self.family_context(t)+'\nWorker dispatch/recovery facts: '+json.dumps(worker_facts,ensure_ascii=False)+'\n'+RECOVERY_GUIDANCE+'\n面向人的信息与回执使用中文。'
+            interruption=self.store.latest_controller_interruption(id)
+            if interruption:prompt+='\nPrevious controller interruption (uncommitted, not a decision): '+json.dumps(interruption,ensure_ascii=False)
             if t['workflow'].get('controller'):prompt+='\n'+scheduled_wake.CONTRACT+scheduled_wake.context(t)
             if t.get('worker_unconfirmed'):prompt+='\nWorker 终态尚未核实。仅判断等待、核实步骤或需用户协助；wait 表示持续低频读取原执行回合直到真实终态，blocked 表示确有外部条件或需要用户处理；禁止继续派发和认定完成。'
             adapter=adapter_for(t['workflow'])
@@ -365,6 +384,12 @@ class Runtime:
             if self.store.get(id)['requested']=='cancel':
                 self.store.finish(id,'judging',status='judge_unavailable',reason='Cancellation pending; original controller outcome not verified',next_at=1e20)
             else:self.store.finish(id,'judging',status='review',reason=str(exc),next_at=time.time()+exc.retry_after)
+        except ControllerInterrupted as exc:
+            failures=t['failures']+1
+            retry=failures<=MAX_RETRIES
+            self.store.finish(id,'judging',controller_interruption_event=exc.facts,
+                status='review' if retry else 'judge_unavailable',reason=str(exc) if retry else '原主控反复真实中断，达到自动重试上限；核实环境后明确继续原任务',
+                failures=failures,next_at=retry_at(failures,30) if retry else 1e20)
         except ControllerUncertain as exc:
             self.store.event(id,'judge_error',str(exc))
             self.store.finish(id,'judging',status='judge_unavailable',reason=str(exc),next_at=1e20)
